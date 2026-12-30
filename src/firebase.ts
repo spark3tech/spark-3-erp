@@ -5,9 +5,36 @@ import firebaseConfig from '../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
 
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+const FIRESTORE_DATABASE_ID =
+  (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
+  'ai-studio-spark3erpindustr-393ab46c-7e07-4fdb-a5b3-13890e2c46b0';
+
+export const db = getFirestore(app, FIRESTORE_DATABASE_ID);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+
+export const WORKSPACE_SCOPES = [
+  'https://www.googleapis.com/auth/drive.file',
+] as const;
+
+for (const scope of WORKSPACE_SCOPES) {
+  googleProvider.addScope(scope);
+}
+
+// Keep OAuth access token in memory only (never localStorage/sessionStorage)
+let cachedWorkspaceToken: string | null = null;
+
+export function setWorkspaceAccessToken(token: string | null): void {
+  cachedWorkspaceToken = token;
+}
+
+export function getWorkspaceAccessToken(): string | null {
+  return cachedWorkspaceToken;
+}
+
+export function clearWorkspaceAccessToken(): void {
+  cachedWorkspaceToken = null;
+}
 
 export enum OperationType {
   CREATE = 'create',

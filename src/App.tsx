@@ -4,7 +4,13 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
+import {
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  User,
+} from 'firebase/auth';
 import { AccountingEntry, CompanyProfile, DocumentData, Product } from './types/erp';
 import { DEFAULT_COMPANY, INITIAL_PRODUCTS, INITIAL_SAMPLE_PO, INITIAL_SAMPLE_PROFORMA, INITIAL_SAMPLE_QUOTATION } from './utils/defaultData';
 import { DocumentEditorView } from './components/DocumentEditorView';
@@ -13,9 +19,15 @@ import { DocumentHistoryView } from './components/DocumentHistoryView';
 import { AccountingView } from './components/AccountingView';
 import { SettingsView } from './components/SettingsView';
 import { AddProductModal } from './components/AddProductModal';
+import { GoogleDriveModal } from './components/GoogleDriveModal';
 import { generateStandaloneHtml } from './utils/generateStandaloneHtml';
 import { downloadFile } from './utils/csvExport';
-import { auth, googleProvider } from './firebase';
+import {
+  auth,
+  clearWorkspaceAccessToken,
+  googleProvider,
+  setWorkspaceAccessToken,
+} from './firebase';
 import {
   adjustProductStockCloud,
   deleteAccountingEntryCloud,
@@ -41,6 +53,7 @@ import {
   CloudUpload,
   LogOut,
   Loader2,
+  FolderOpen,
 } from 'lucide-react';
 
 const STORAGE_KEYS = {
@@ -106,10 +119,12 @@ export default function App() {
   // Modal State
   const [isAddProductModalOpen, setIsAddProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [isDriveModalOpen, setIsDriveModalOpen] = useState(false);
 
   // Firebase Auth & Cloud Sync State
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
+  const [driveAccessToken, setDriveAccessToken] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
   const [cloudNotice, setCloudNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -129,7 +144,7 @@ export default function App() {
     setCloudNotice({ type, text });
     window.setTimeout(() => {
       setCloudNotice((prev) => (prev?.text === text ? null : prev));
-    }, 4000);
+    }, type === 'err' ? 12000 : 4000);
   };
 
   // Subscribe to Firebase Auth changes
@@ -139,6 +154,8 @@ export default function App() {
       setAuthReady(true);
 
       if (!nextUser) {
+        clearWorkspaceAccessToken();
+        setDriveAccessToken(null);
         cloudIdsRef.current = {
           hasProfile: false,
           products: new Set(),
@@ -190,18 +207,56 @@ export default function App() {
     return unsubscribe;
   }, []);
 
-  const handleGoogleSignIn = async () => {
+  const handleGoogleSignIn = async (): Promise<string | null> => {
     try {
-      await signInWithPopup(auth, googleProvider);
+      const result = await signInWithPopup(auth, googleProvider);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      const accessToken = credential?.accessToken || null;
+      if (accessToken) {
+        setWorkspaceAccessToken(accessToken);
+        setDriveAccessToken(accessToken);
+      }
+      return accessToken;
     } catch (err) {
-      console.error('Google Sign-In failed', err);
-      showNotice('err', 'Sign-in cancelled or blocked by popup settings.');
+      const code =
+        err && typeof err === 'object' && 'code' in err && typeof err.code === 'string'
+          ? err.code
+          : '';
+      console.error('Google Sign-In failed', code, err);
+      if (code === 'auth/unauthorized-domain') {
+        const host = window.location.hostname;
+        showNotice(
+          'err',
+          `Domain "${host}" is not authorized. Add it in Firebase Console → Authentication → Settings → Authorized domains.`
+        );
+      } else if (code === 'auth/popup-blocked') {
+        showNotice(
+          'err',
+          'Browser blocked the sign-in popup. Allow popups for this site in your address bar and try again.'
+        );
+      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        showNotice('err', 'Sign-in popup was closed before completing.');
+      } else if (code === 'auth/operation-not-allowed') {
+        showNotice('err', 'Google Sign-In is disabled in Firebase Authentication settings.');
+      } else if (code === 'auth/network-request-failed') {
+        showNotice('err', 'Network error during sign-in. Check your internet connection and try again.');
+      } else {
+        showNotice('err', `Sign-in failed${code ? ` (${code})` : ''}. Check browser console for details.`);
+      }
+      return null;
     }
+  };
+
+  const handleDriveTokenExpired = () => {
+    clearWorkspaceAccessToken();
+    setDriveAccessToken(null);
   };
 
   const handleSignOut = async () => {
     try {
       await signOut(auth);
+      clearWorkspaceAccessToken();
+      setDriveAccessToken(null);
       showNotice('ok', 'Signed out. Data stays saved in this browser.');
     } catch (err) {
       console.error('Sign out failed', err);
@@ -654,6 +709,15 @@ export default function App() {
             )}
 
             <button
+              onClick={() => setIsDriveModalOpen(true)}
+              title="Save data to Google Drive as Google Sheets or Google Docs"
+              className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white border border-emerald-600 flex items-center gap-1.5 transition-colors shadow-xs"
+            >
+              <FolderOpen className="w-3.5 h-3.5" />
+              <span>Save to Drive</span>
+            </button>
+
+            <button
               onClick={handleDownloadStandaloneHtml}
               title="Download standalone offline single-file Spark_ERP.html"
               className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1.5 transition-colors shadow-xs"
@@ -833,6 +897,20 @@ export default function App() {
         onSave={handleSaveProduct}
         editingProduct={editingProduct}
         googleAppsScriptUrl={company.googleAppsScriptUrl}
+      />
+
+      <GoogleDriveModal
+        isOpen={isDriveModalOpen}
+        onClose={() => setIsDriveModalOpen(false)}
+        accessToken={driveAccessToken}
+        userEmail={user?.email || null}
+        onConnectGoogle={handleGoogleSignIn}
+        onTokenExpired={handleDriveTokenExpired}
+        company={company}
+        products={products}
+        currentDoc={currentDoc}
+        docHistory={docHistory}
+        accountingEntries={accountingEntries}
       />
     </div>
   );
