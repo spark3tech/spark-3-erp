@@ -1,0 +1,7 @@
+{
+  "name": "Spark 3 ERP - Industrial Paints & Primers GST Billing & Inventory",
+  "description": "GST-compliant quotation and tax invoice generator with stock inventory management, A4 print preview, and CSV/Google Sheets export for Spark 3 Enterprises.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+

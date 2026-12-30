@@ -1,0 +1,338 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Reusable Hardened Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidBankDetails(bank) {
+      return bank is map &&
+        bank.keys().hasAll(['bankName', 'accountNo', 'ifscCode', 'branchName']) &&
+        bank.keys().hasOnly(['bankName', 'accountNo', 'ifscCode', 'branchName', 'accountType', 'upiId']) &&
+        bank.bankName is string && bank.bankName.size() <= 120 &&
+        bank.accountNo is string && bank.accountNo.size() <= 60 &&
+        bank.ifscCode is string && bank.ifscCode.size() <= 30 &&
+        bank.branchName is string && bank.branchName.size() <= 120 &&
+        isOptionalString(bank, 'accountType', 60) &&
+        isOptionalString(bank, 'upiId', 120);
+    }
+
+    function isValidCompanyProfile(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'gstin', 'addressLine1', 'addressLine2',
+          'area', 'cityStatePin', 'email', 'phone', 'bankDetails',
+          'termsDefault', 'authorizedSignatoryText', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'name', 'gstin', 'addressLine1', 'addressLine2',
+          'area', 'cityStatePin', 'email', 'phone', 'bankDetails',
+          'termsDefault', 'authorizedSignatoryText', 'googleAppsScriptUrl',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+        data.gstin is string && data.gstin.size() <= 20 &&
+        data.addressLine1 is string && data.addressLine1.size() <= 200 &&
+        data.addressLine2 is string && data.addressLine2.size() <= 200 &&
+        data.area is string && data.area.size() <= 200 &&
+        data.cityStatePin is string && data.cityStatePin.size() <= 200 &&
+        data.email is string && data.email.size() <= 200 &&
+        data.phone is string && data.phone.size() <= 40 &&
+        isValidBankDetails(data.bankDetails) &&
+        data.termsDefault is string && data.termsDefault.size() <= 1000 &&
+        data.authorizedSignatoryText is string && data.authorizedSignatoryText.size() <= 120 &&
+        isOptionalString(data, 'googleAppsScriptUrl', 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data, userId, productId) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'name', 'category', 'hsn',
+          'costPrice', 'sellingPrice', 'packagingSizes',
+          'stockLtrs', 'minStockAlert', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'id', 'name', 'category', 'hsn',
+          'costPrice', 'sellingPrice', 'packagingSizes',
+          'stockLtrs', 'minStockAlert', 'lastUpdated', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.id == productId &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+        data.category in [
+          'Silicates & Primers',
+          'Finishes & Paints',
+          'Thinners',
+          'Specialty Coatings'
+        ] &&
+        data.hsn is string && data.hsn.size() <= 20 &&
+        data.costPrice is number && data.costPrice >= 0 && data.costPrice <= 10000000 &&
+        data.sellingPrice is number && data.sellingPrice >= 0 && data.sellingPrice <= 10000000 &&
+        data.packagingSizes is list &&
+        data.packagingSizes.size() <= 10 &&
+        (data.packagingSizes.size() == 0 || (data.packagingSizes[0] is string && data.packagingSizes[0].size() <= 20)) &&
+        data.stockLtrs is number && data.stockLtrs >= 0 && data.stockLtrs <= 100000000 &&
+        data.minStockAlert is number && data.minStockAlert >= 0 && data.minStockAlert <= 100000000 &&
+        isOptionalString(data, 'lastUpdated', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFirstInvoiceItem(items) {
+      return items.size() == 0 || (
+        items[0] is map &&
+        items[0].keys().hasAll(['id', 'description', 'hsn', 'quantity', 'unit', 'rate', 'gstRate', 'amount']) &&
+        items[0].keys().hasOnly(['id', 'productId', 'description', 'hsn', 'quantity', 'unit', 'packagingDrumSize', 'rate', 'gstRate', 'amount']) &&
+        items[0].id is string && items[0].id.size() <= 128 &&
+        isOptionalString(items[0], 'productId', 128) &&
+        items[0].description is string && items[0].description.size() <= 300 &&
+        items[0].hsn is string && items[0].hsn.size() <= 20 &&
+        items[0].quantity is number && items[0].quantity >= 0 && items[0].quantity <= 10000000 &&
+        items[0].unit is string && items[0].unit.size() <= 20 &&
+        isOptionalString(items[0], 'packagingDrumSize', 40) &&
+        items[0].rate is number && items[0].rate >= 0 && items[0].rate <= 100000000 &&
+        items[0].gstRate is number && items[0].gstRate >= 0 && items[0].gstRate <= 100 &&
+        items[0].amount is number && items[0].amount >= 0 && items[0].amount <= 10000000000
+      );
+    }
+
+    function isValidInvoiceDocument(data, userId, docId) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'docType', 'docNumber', 'date',
+          'partyName', 'partyAddress', 'partyCityStateZip',
+          'contactPerson', 'partyGstin', 'stateName',
+          'termsOfDelivery', 'items', 'taxType',
+          'advancePaid', 'roundOff', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'id', 'docType', 'docNumber', 'date',
+          'partyName', 'partyAddress', 'partyCityStateZip',
+          'contactPerson', 'partyGstin', 'stateName', 'stateCode',
+          'termsOfDelivery', 'items', 'taxType',
+          'advancePaid', 'roundOff', 'notes',
+          'deliveryNote', 'paymentMode', 'supplierRef', 'ourRef',
+          'buyersOrderNo', 'buyersOrderDate', 'dispatchDocNo',
+          'deliveryNoteDate', 'dispatchedThrough', 'destination',
+          'billOfLading', 'motorVehicleNo', 'shipToName', 'shipToAddress',
+          'placeOfSupply', 'refNoAndDate', 'otherReferences', 'signatoryTitle',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.id == docId &&
+        isValidId(data.id) &&
+        data.docType in ['QUOTATION', 'TAX_INVOICE', 'PROFORMA_INVOICE', 'PURCHASE_ORDER'] &&
+        data.docNumber is string && data.docNumber.size() >= 1 && data.docNumber.size() <= 80 &&
+        data.date is string && data.date.size() <= 20 &&
+        data.partyName is string && data.partyName.size() <= 200 &&
+        data.partyAddress is string && data.partyAddress.size() <= 400 &&
+        data.partyCityStateZip is string && data.partyCityStateZip.size() <= 200 &&
+        data.contactPerson is string && data.contactPerson.size() <= 200 &&
+        data.partyGstin is string && data.partyGstin.size() <= 30 &&
+        data.stateName is string && data.stateName.size() <= 80 &&
+        isOptionalString(data, 'stateCode', 10) &&
+        data.termsOfDelivery is string && data.termsOfDelivery.size() <= 500 &&
+        data.items is list && data.items.size() <= 100 &&
+        isValidFirstInvoiceItem(data.items) &&
+        data.taxType in ['INTERSTATE_IGST', 'INTRASTATE_CGST_SGST'] &&
+        data.advancePaid is number && data.advancePaid >= 0 && data.advancePaid <= 10000000000 &&
+        data.roundOff is number && data.roundOff >= -1000 && data.roundOff <= 1000 &&
+        isOptionalString(data, 'notes', 1000) &&
+        isOptionalString(data, 'deliveryNote', 200) &&
+        isOptionalString(data, 'paymentMode', 200) &&
+        isOptionalString(data, 'supplierRef', 200) &&
+        isOptionalString(data, 'ourRef', 200) &&
+        isOptionalString(data, 'buyersOrderNo', 120) &&
+        isOptionalString(data, 'buyersOrderDate', 40) &&
+        isOptionalString(data, 'dispatchDocNo', 120) &&
+        isOptionalString(data, 'deliveryNoteDate', 40) &&
+        isOptionalString(data, 'dispatchedThrough', 160) &&
+        isOptionalString(data, 'destination', 160) &&
+        isOptionalString(data, 'billOfLading', 120) &&
+        isOptionalString(data, 'motorVehicleNo', 60) &&
+        isOptionalString(data, 'shipToName', 200) &&
+        isOptionalString(data, 'shipToAddress', 400) &&
+        isOptionalString(data, 'placeOfSupply', 100) &&
+        isOptionalString(data, 'refNoAndDate', 200) &&
+        isOptionalString(data, 'otherReferences', 200) &&
+        isOptionalString(data, 'signatoryTitle', 120) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAccountingEntry(data, userId, entryId) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'date', 'type', 'category',
+          'description', 'paymentMode', 'taxableAmount',
+          'gstRate', 'gstAmount', 'totalAmount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'id', 'date', 'type', 'category',
+          'description', 'partyName', 'paymentMode', 'referenceNo',
+          'taxableAmount', 'gstRate', 'gstAmount', 'totalAmount',
+          'sourceDocId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.id == entryId &&
+        isValidId(data.id) &&
+        data.date is string && data.date.size() <= 20 &&
+        data.type in ['INCOME', 'EXPENSE'] &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 100 &&
+        data.description is string && data.description.size() <= 400 &&
+        isOptionalString(data, 'partyName', 200) &&
+        data.paymentMode in ['Cash', 'Bank Transfer / NEFT', 'UPI', 'RTGS', 'Cheque'] &&
+        isOptionalString(data, 'referenceNo', 100) &&
+        data.taxableAmount is number && data.taxableAmount >= 0 && data.taxableAmount <= 10000000000 &&
+        data.gstRate is number && data.gstRate >= 0 && data.gstRate <= 100 &&
+        data.gstAmount is number && data.gstAmount >= 0 && data.gstAmount <= 10000000000 &&
+        data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 10000000000 &&
+        isOptionalString(data, 'sourceDocId', 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // 3. Company Profile (Strict single doc ID 'company', PII isolated to owner)
+    match /users/{userId}/profile/{profileId} {
+      allow get: if isOwner(userId) && profileId == 'company';
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isOwner(userId) &&
+        profileId == 'company' &&
+        isValidCompanyProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) &&
+        profileId == 'company' &&
+        isValidCompanyProfile(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'gstin', 'addressLine1', 'addressLine2',
+          'area', 'cityStatePin', 'email', 'phone', 'bankDetails',
+          'termsDefault', 'authorizedSignatoryText', 'googleAppsScriptUrl',
+          'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && profileId == 'company';
+    }
+
+    // 4. Stock Inventory Products
+    match /users/{userId}/products/{productId} {
+      allow get: if isOwner(userId) && isValidId(productId);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isOwner(userId) &&
+        isValidId(productId) &&
+        isValidProduct(incoming(), userId, productId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) &&
+        isValidId(productId) &&
+        isValidProduct(incoming(), userId, productId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action: Quick stock adjustment
+          incoming().diff(existing()).affectedKeys().hasOnly(['stockLtrs', 'lastUpdated', 'updatedAt']) ||
+          // Action: Full product edit
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'category', 'hsn', 'costPrice', 'sellingPrice',
+            'packagingSizes', 'stockLtrs', 'minStockAlert', 'lastUpdated', 'updatedAt'
+          ])
+        );
+      allow delete: if isOwner(userId) && isValidId(productId);
+    }
+
+    // 5. Saved Documents (Quotations, Tax Invoices, Proforma Invoices, Purchase Orders)
+    match /users/{userId}/documents/{docId} {
+      allow get: if isOwner(userId) && isValidId(docId);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isOwner(userId) &&
+        isValidId(docId) &&
+        isValidInvoiceDocument(incoming(), userId, docId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) &&
+        isValidId(docId) &&
+        isValidInvoiceDocument(incoming(), userId, docId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'docType', 'docNumber', 'date',
+          'partyName', 'partyAddress', 'partyCityStateZip',
+          'contactPerson', 'partyGstin', 'stateName', 'stateCode',
+          'termsOfDelivery', 'items', 'taxType',
+          'advancePaid', 'roundOff', 'notes',
+          'deliveryNote', 'paymentMode', 'supplierRef', 'ourRef',
+          'buyersOrderNo', 'buyersOrderDate', 'dispatchDocNo',
+          'deliveryNoteDate', 'dispatchedThrough', 'destination',
+          'billOfLading', 'motorVehicleNo', 'shipToName', 'shipToAddress',
+          'placeOfSupply', 'refNoAndDate', 'otherReferences', 'signatoryTitle',
+          'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(docId);
+    }
+
+    // 6. Accounting & P&L Ledger Entries
+    match /users/{userId}/accounting/{entryId} {
+      allow get: if isOwner(userId) && isValidId(entryId);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isOwner(userId) &&
+        isValidId(entryId) &&
+        isValidAccountingEntry(incoming(), userId, entryId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) &&
+        isValidId(entryId) &&
+        isValidAccountingEntry(incoming(), userId, entryId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'date', 'type', 'category', 'description', 'partyName',
+          'paymentMode', 'referenceNo', 'taxableAmount', 'gstRate',
+          'gstAmount', 'totalAmount', 'sourceDocId', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(entryId);
+    }
+  }
+}

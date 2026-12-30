@@ -1,0 +1,493 @@
+{
+  "entities": {
+    "CompanyProfile": {
+      "title": "CompanyProfile",
+      "description": "Business profile, GSTIN, address, bank details, and Google Sheets sync URL for a Spark 3 ERP user. Excludes base64 logos and signatures, which remain in browser localStorage to stay within Firestore free-tier limits.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Registered business name.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "gstin": {
+          "type": "string",
+          "description": "15-character Indian GSTIN or empty string.",
+          "maxLength": 20
+        },
+        "addressLine1": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "addressLine2": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "area": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "cityStatePin": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "bankDetails": {
+          "type": "object",
+          "description": "Bank details map containing bankName, accountNo, ifscCode, branchName, optional accountType and upiId."
+        },
+        "termsDefault": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "authorizedSignatoryText": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "googleAppsScriptUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned Firestore Timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned Firestore Timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "gstin",
+        "addressLine1",
+        "addressLine2",
+        "area",
+        "cityStatePin",
+        "email",
+        "phone",
+        "bankDetails",
+        "termsDefault",
+        "authorizedSignatoryText",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Industrial paint, primer, silicate, or thinner inventory item.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Silicates & Primers",
+            "Finishes & Paints",
+            "Thinners",
+            "Specialty Coatings"
+          ]
+        },
+        "hsn": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "costPrice": {
+          "type": "number"
+        },
+        "sellingPrice": {
+          "type": "number"
+        },
+        "packagingSizes": {
+          "type": "array",
+          "description": "Bounded list (max 10) of packaging drum size strings."
+        },
+        "stockLtrs": {
+          "type": "number"
+        },
+        "minStockAlert": {
+          "type": "number"
+        },
+        "lastUpdated": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned Firestore Timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned Firestore Timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "name",
+        "category",
+        "hsn",
+        "costPrice",
+        "sellingPrice",
+        "packagingSizes",
+        "stockLtrs",
+        "minStockAlert",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "InvoiceDocument": {
+      "title": "InvoiceDocument",
+      "description": "Saved Quotation, Tax Invoice, Proforma Invoice, or Purchase Order.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "docType": {
+          "type": "string",
+          "enum": [
+            "QUOTATION",
+            "TAX_INVOICE",
+            "PROFORMA_INVOICE",
+            "PURCHASE_ORDER"
+          ]
+        },
+        "docNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "partyName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "partyAddress": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "partyCityStateZip": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "contactPerson": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "partyGstin": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "stateName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "stateCode": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "termsOfDelivery": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list (max 100) of invoice line item maps."
+        },
+        "taxType": {
+          "type": "string",
+          "enum": [
+            "INTERSTATE_IGST",
+            "INTRASTATE_CGST_SGST"
+          ]
+        },
+        "advancePaid": {
+          "type": "number"
+        },
+        "roundOff": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "deliveryNote": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "paymentMode": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "supplierRef": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "ourRef": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "buyersOrderNo": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "buyersOrderDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "dispatchDocNo": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "deliveryNoteDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "dispatchedThrough": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "destination": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "billOfLading": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "motorVehicleNo": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "shipToName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "shipToAddress": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "placeOfSupply": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "refNoAndDate": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "otherReferences": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "signatoryTitle": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned Firestore Timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned Firestore Timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "docType",
+        "docNumber",
+        "date",
+        "partyName",
+        "partyAddress",
+        "partyCityStateZip",
+        "contactPerson",
+        "partyGstin",
+        "stateName",
+        "termsOfDelivery",
+        "items",
+        "taxType",
+        "advancePaid",
+        "roundOff",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AccountingEntry": {
+      "title": "AccountingEntry",
+      "description": "Income or expense ledger entry used for Profit & Loss accounting.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "INCOME",
+            "EXPENSE"
+          ]
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "partyName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "paymentMode": {
+          "type": "string",
+          "enum": [
+            "Cash",
+            "Bank Transfer / NEFT",
+            "UPI",
+            "RTGS",
+            "Cheque"
+          ]
+        },
+        "referenceNo": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "taxableAmount": {
+          "type": "number"
+        },
+        "gstRate": {
+          "type": "number"
+        },
+        "gstAmount": {
+          "type": "number"
+        },
+        "totalAmount": {
+          "type": "number"
+        },
+        "sourceDocId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned Firestore Timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned Firestore Timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "date",
+        "type",
+        "category",
+        "description",
+        "paymentMode",
+        "taxableAmount",
+        "gstRate",
+        "gstAmount",
+        "totalAmount",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profile/{profileId}": {
+      "schema": {
+        "$ref": "#/entities/CompanyProfile"
+      },
+      "description": "Stores the authenticated owner's company profile and bank details (document ID 'company'). PII is isolated to the owner UID."
+    },
+    "/users/{userId}/products/{productId}": {
+      "schema": {
+        "$ref": "#/entities/Product"
+      },
+      "description": "Stores the authenticated owner's industrial paint, primer, silicate, and thinner stock inventory."
+    },
+    "/users/{userId}/documents/{docId}": {
+      "schema": {
+        "$ref": "#/entities/InvoiceDocument"
+      },
+      "description": "Stores saved Quotations, Tax Invoices, Proforma Invoices, and Purchase Orders for the owning user."
+    },
+    "/users/{userId}/accounting/{entryId}": {
+      "schema": {
+        "$ref": "#/entities/AccountingEntry"
+      },
+      "description": "Stores Income and Expense ledger entries for Easy Accounting and Profit & Loss reporting."
+    }
+  }
+}
